@@ -1,0 +1,5 @@
+host/target/
+host/Cargo.lock
+extensions/dinoforge-dev/out/
+extensions/dinoforge-dev/node_modules/
+.DS_Store

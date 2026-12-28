@@ -1,0 +1,274 @@
+{
+  "name": "dinoforge-dev",
+  "displayName": "DinoForgeOS Developer Toolchain",
+  "description": "Native DinoForgeOS language support, Loom GPU/shader compiler integration, clangd C/C++23 sysroot wiring, and svctl service inspection for Visual Studio Code.",
+  "version": "0.1.0",
+  "publisher": "dinoforge",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Geramy/dinoforge-vscode"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Other"
+  ],
+  "activationEvents": [
+    "onLanguage:loom",
+    "onCommand:dinoforge.compileLoom",
+    "onCommand:dinoforge.buildApp",
+    "onCommand:dinoforge.configureClangd",
+    "onCommand:dinoforge.inspectServices",
+    "workspaceContains:**/*.loom"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "loom",
+        "aliases": [
+          "Loom",
+          "loom"
+        ],
+        "extensions": [
+          ".loom"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "loom",
+        "scopeName": "source.loom",
+        "path": "./syntaxes/loom.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "dinoforge.compileLoom",
+        "title": "Compile Loom Kernel / Shader",
+        "category": "DinoForge"
+      },
+      {
+        "command": "dinoforge.buildApp",
+        "title": "Build Native App (clang++ / cargo)",
+        "category": "DinoForge"
+      },
+      {
+        "command": "dinoforge.configureClangd",
+        "title": "Configure clangd & DinoForgeOS Sysroot",
+        "category": "DinoForge"
+      },
+      {
+        "command": "dinoforge.inspectServices",
+        "title": "Inspect System Services (svctl)",
+        "category": "DinoForge"
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "loomc",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "Path to the .loom compute kernel or graphics shader source file."
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "rdna",
+              "agx",
+              "adreno",
+              "maxwell"
+            ],
+            "default": "rdna",
+            "description": "Loom GPU backend family (AMD RDNA, Apple M5 AGX, Qualcomm Adreno 810/830, NVIDIA Maxwell GM20B)."
+          },
+          "output": {
+            "type": "string",
+            "description": "Optional output Loom code object (.lco) path."
+          }
+        }
+      },
+      {
+        "type": "dinoforge-clang",
+        "required": [
+          "sources"
+        ],
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "C/C++23 source files compiled via /bin/clang++."
+          },
+          "targetTriple": {
+            "type": "string",
+            "enum": [
+              "aarch64-unknown-dinoforge",
+              "x86_64-unknown-dinoforge",
+              "riscv64-unknown-dinoforge"
+            ],
+            "default": "aarch64-unknown-dinoforge",
+            "description": "DinoForgeOS target triple."
+          },
+          "output": {
+            "type": "string",
+            "description": "Output ELF64 binary path."
+          }
+        }
+      },
+      {
+        "type": "dinoforge-cargo",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": [
+              "build",
+              "test",
+              "check"
+            ],
+            "default": "build",
+            "description": "Cargo subcommand to execute."
+          },
+          "profile": {
+            "type": "string",
+            "description": "Optional Cargo profile or DinoForgeOS machine profile."
+          }
+        }
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "loomc",
+        "owner": "loomc",
+        "fileLocation": [
+          "relative",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^([^:\\s][^:]*):(\\d+):(\\d+):\\s+(error|warning|info|note)(?:\\[([A-Za-z0-9_-]+)\\])?:\\s+(.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "code": 5,
+          "message": 6
+        }
+      },
+      {
+        "name": "dinoforge-clang",
+        "owner": "clang",
+        "fileLocation": [
+          "relative",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^([^:\\s][^:]*):(\\d+):(\\d+):\\s+(fatal error|error|warning|note):\\s+(.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        }
+      },
+      {
+        "name": "dinoforge-cargo",
+        "owner": "rustc",
+        "fileLocation": [
+          "relative",
+          "${workspaceFolder}"
+        ],
+        "pattern": [
+          {
+            "regexp": "^(error|warning)(?:\\[(E\\d+)\\])?:\\s+(.*)$",
+            "severity": 1,
+            "code": 2,
+            "message": 3
+          },
+          {
+            "regexp": "^\\s*-->\\s+([^:]+):(\\d+):(\\d+)$",
+            "file": 1,
+            "line": 2,
+            "column": 3
+          }
+        ]
+      }
+    ],
+    "configurationDefaults": {
+      "clangd.path": "/bin/clangd",
+      "clangd.arguments": [
+        "--query-driver=/bin/clang++",
+        "--background-index",
+        "--clang-tidy",
+        "--header-insertion=iwyu",
+        "--completion-style=detailed"
+      ],
+      "clangd.fallbackFlags": [
+        "-std=c++23",
+        "--sysroot=/sdk/sysroot",
+        "-isystem",
+        "/sdk/sysroot/include",
+        "-I/sdk/libdino/include",
+        "-D__dinoforge__=1"
+      ]
+    },
+    "configuration": {
+      "title": "DinoForgeOS Developer Toolchain",
+      "properties": {
+        "dinoforge.loomc.path": {
+          "type": "string",
+          "default": "/bin/loomc",
+          "description": "Path to the Loom compute/graphics shader compiler binary."
+        },
+        "dinoforge.loomc.defaultTarget": {
+          "type": "string",
+          "enum": [
+            "rdna",
+            "agx",
+            "adreno",
+            "maxwell"
+          ],
+          "default": "rdna",
+          "description": "Default Loom GPU target architecture family."
+        },
+        "dinoforge.clang.path": {
+          "type": "string",
+          "default": "/bin/clang++",
+          "description": "Path to the native DinoForgeOS C++23 compiler."
+        },
+        "dinoforge.clang.targetTriple": {
+          "type": "string",
+          "enum": [
+            "aarch64-unknown-dinoforge",
+            "x86_64-unknown-dinoforge",
+            "riscv64-unknown-dinoforge"
+          ],
+          "default": "aarch64-unknown-dinoforge",
+          "description": "Target triple passed to clang++ and clangd compile_commands.json."
+        },
+        "dinoforge.sysroot": {
+          "type": "string",
+          "default": "/sdk/sysroot",
+          "description": "DinoForgeOS SDK sysroot root containing /include and libdino."
+        },
+        "dinoforge.svctl.path": {
+          "type": "string",
+          "default": "/bin/svctl",
+          "description": "Path to the DinoForgeOS service manager CLI."
+        }
+      }
+    }
+  }
+}

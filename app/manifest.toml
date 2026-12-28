@@ -1,0 +1,40 @@
+# DinoForgeOS Dynamic Application Manifest for Visual Studio Code (/apps/vscode)
+# Parsed by `runtime/app-registry` (`manifest_parse.rs`) for `loom-ui` launcher & dock
+# registration and kernel capability/sandbox enforcement.
+
+[app]
+id = "org.dinoforge.vscode"
+name = "VS Code"
+exec = "/apps/vscode/bin/dinoforge-vscode-host"
+category = "development"
+icon = "studio"
+accent = "#007ACCFF"
+pin_dock = true
+publisher = "org.dinoforge"
+services = ["fs", "ipc", "window", "proc", "net"]
+
+[permissions]
+declared = [
+    "fs.workspace",
+    "ipc.window",
+    "process.spawn",
+    "net.loopback",
+]
+
+[sandbox]
+allow_paths = ["/workspace", "/sdk", "/apps/vscode", "/tmp"]
+allow_net = true
+allow_devices = ["gpu0"]
+max_vmo_mib = 1024
+
+[webview]
+engine = "gecko-webrender-loom"
+loopback_only = true
+
+[toolchain]
+shell = "/bin/sh"
+clangd = "/bin/clangd"
+clangxx = "/bin/clang++"
+loomc = "/bin/loomc"
+svctl = "/bin/svctl"
+sysroot = "/sdk/sysroot"

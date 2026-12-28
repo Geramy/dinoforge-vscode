@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DinoForgeOS Maintainers <dev@dinoforge.os>
+Date: Sun, 28 Dec 2026 00:00:00 +0000
+Subject: [PATCH 2/4] terminal: route node-pty to dinoforge-pty on DinoForgeOS
+
+When running on DinoForgeOS (`isDinoforge`), avoids loading the native
+POSIX/libuv `node-pty` addon and instead binds `TerminalProcess` to the
+`dinoforge-pty` bridge backed by `dinoforge-vscode-host` (`PipeCreate` +
+`TaskSpawnEx` + `TaskWait` + `TIOCSWINSZ`).
+
+---
+ src/vs/platform/terminal/node/terminalProcess.ts | 14 ++++++++++++--
+ 1 file changed, 12 insertions(+), 2 deletions(-)
+
+diff --git a/src/vs/platform/terminal/node/terminalProcess.ts b/src/vs/platform/terminal/node/terminalProcess.ts
+index 33333333333..44444444444 100644
+--- a/src/vs/platform/terminal/node/terminalProcess.ts
++++ b/src/vs/platform/terminal/node/terminalProcess.ts
+@@ -10,7 +10,7 @@ import { Event, Emitter } from '../../../../base/common/event.js';
+ import { Disposable, IDisposable } from '../../../../base/common/lifecycle.js';
+ import * as path from '../../../../base/common/path.js';
+ import { IProcessEnvironment, isLinux, isMacintosh, isWindows } from '../../../../base/common/platform.js';
++import { isDinoforge } from '../../../../base/common/platform.js';
+ import { ILogService } from '../../log/common/log.js';
+ import { IProductService } from '../../product/common/productService.js';
+ import { ITerminalChildProcess, ITerminalLaunchError, IShellLaunchConfig } from '../common/terminal.js';
+@@ -165,7 +165,17 @@ export class TerminalProcess extends Disposable implements ITerminalChildProcess {
+ 	private async _setupPtyProcess(executable: string, args: string[] | string, options: pty.IPtyForkOptions): Promise<ITerminalLaunchError | undefined> {
+ 		try {
+-			const ptyModule = await import('node-pty');
++			// On DinoForgeOS, delegate PTY spawning and TIOCSWINSZ resize directly to
++			// dinoforge-vscode-host's PipeCreate + TaskSpawnEx + TaskWait bridge.
++			const ptyModule = isDinoforge
++				? await import('dinoforge-pty')
++				: await import('node-pty');
++			if (isDinoforge && (!executable || executable === '/bin/bash')) {
++				executable = '/bin/sh';
++			}
++			if (isDinoforge) {
++				options.env = { ...options.env, DINOFORGE_OS: '1', TERM: 'xterm-256color' };
++			}
+ 			const ptyProcess = ptyModule.spawn(executable, args, options);
+ 			this._ptyProcess = ptyProcess;
+ 			this._childProcessMonitor = this._register(new ChildProcessMonitor(ptyProcess.pid, this._logService));
+-- 
+2.47.0

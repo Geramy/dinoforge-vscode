@@ -1,0 +1,65 @@
+name: DinoForgeOS VS Code CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-D warnings"
+
+jobs:
+  host-and-manifests:
+    name: Host Crate Tests & Manifest Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run dinoforge-vscode-host test suite
+        run: cargo test --manifest-path host/Cargo.toml --all-targets
+
+      - name: Validate JSON extension & grammar manifests
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          json_files = [
+              Path("extensions/dinoforge-dev/package.json"),
+              Path("extensions/dinoforge-dev/language-configuration.json"),
+              Path("extensions/dinoforge-dev/syntaxes/loom.tmLanguage.json"),
+          ]
+          for path in json_files:
+              data = json.loads(path.read_text(encoding="utf-8"))
+              assert isinstance(data, dict), f"{path} must be a JSON object"
+              print(f"OK JSON: {path}")
+          PY
+
+      - name: Validate DinoForgeOS app manifest.toml
+        run: |
+          python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+
+          manifest = tomllib.loads(Path("app/manifest.toml").read_text(encoding="utf-8"))
+          assert manifest["app"]["id"] == "org.dinoforge.vscode"
+          declared = set(manifest["permissions"]["declared"])
+          expected = {"fs.workspace", "ipc.window", "process.spawn", "net.loopback"}
+          assert expected.issubset(declared), f"missing permissions: {expected - declared}"
+          print("OK TOML: app/manifest.toml")
+          PY
+
+      - name: Validate shell script & patch hygiene
+        run: |
+          bash -n scripts/apply-to-vscode.sh
+          test -x scripts/apply-to-vscode.sh
+          for p in patches/*.patch; do
+            grep -q "^diff --git " "$p"
+            echo "OK PATCH: $p"
+          done

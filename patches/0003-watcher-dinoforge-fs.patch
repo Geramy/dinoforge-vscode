@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DinoForgeOS Maintainers <dev@dinoforge.os>
+Date: Sun, 28 Dec 2026 00:00:00 +0000
+Subject: [PATCH 3/4] watcher: route @parcel/watcher to dinoforge-fs-watcher on DinoFS
+
+Replaces the native `@parcel/watcher` C++ binding with `dinoforge-fs-watcher`
+(backed by `dinoforge-vscode-host`'s `FsWatcher` with DinoFS fingerprints,
+debouncing, and `.git`/`target`/`node_modules` ignore filters) when running
+on DinoForgeOS.
+
+---
+ src/vs/platform/files/node/watcher/parcel/parcelWatcher.ts | 17 +++++++++++++++--
+ 1 file changed, 15 insertions(+), 2 deletions(-)
+
+diff --git a/src/vs/platform/files/node/watcher/parcel/parcelWatcher.ts b/src/vs/platform/files/node/watcher/parcel/parcelWatcher.ts
+index 55555555555..66666666666 100644
+--- a/src/vs/platform/files/node/watcher/parcel/parcelWatcher.ts
++++ b/src/vs/platform/files/node/watcher/parcel/parcelWatcher.ts
+@@ -8,7 +8,7 @@ import { realpathSync } from 'fs';
+ import * as parcelWatcher from '@parcel/watcher';
+ import { Barrier, DeferredPromise, RunOnceScheduler, ThrottledWorker } from '../../../../../base/common/async.js';
+ import { isEqualOrParent } from '../../../../../base/common/extpath.js';
+-import { isLinux, isMacintosh, isWindows } from '../../../../../base/common/platform.js';
++import { isDinoforge, isLinux, isMacintosh, isWindows } from '../../../../../base/common/platform.js';
+ import { IRecursiveWatchRequest } from '../../../common/watcher.js';
+ import { BaseWatcher } from '../baseWatcher.js';
+ 
+@@ -192,7 +192,20 @@ export class ParcelWatcher extends BaseWatcher {
+ 			const options: parcelWatcher.Options = {
+ 				backend: this.getParcelBackend(),
+ 				ignore: excludes
+ 			};
+-			const subscription = await parcelWatcher.subscribe(realPath, (error, events) => {
++			if (isDinoforge) {
++				// Route workspace file watching to dinoforge-vscode-host's native DinoFS watcher.
++				const dinoforgeWatcher = await import('dinoforge-fs-watcher');
++				const subscription = await dinoforgeWatcher.subscribe(realPath, (error: Error | null, events: parcelWatcher.Event[]) => {
++					if (error) {
++						this.error(`[dinoforge-fs-watcher] ${error.message}`);
++						return;
++					}
++					this.onParcelEvents(events, request);
++				}, {
++					debounceMs: 75,
++					ignore: [...excludes, '.git', 'target', 'node_modules']
++				});
++				return subscription;
++			}
++			const subscription = await parcelWatcher.subscribe(realPath, (error, events) => {
+ 				if (error) {
+ 					this.error(error.message);
+ 					return;
+-- 
+2.47.0

@@ -1,0 +1,96 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DinoForgeOS Maintainers <dev@dinoforge.os>
+Date: Sun, 28 Dec 2026 00:00:00 +0000
+Subject: [PATCH 1/4] platform: detect DinoForgeOS (`isDinoforge`) in common platform layer
+
+Adds first-class `isDinoforge` platform detection alongside Windows, macOS,
+and Linux in `src/vs/base/common/platform.ts` using `process.platform === 'dinoforge'`
+(and `DINOFORGE_OS=1` / Gecko-on-Loom user-agent fallback).
+
+---
+ src/vs/base/common/platform.ts | 19 ++++++++++++++++++-
+ 1 file changed, 18 insertions(+), 1 deletion(-)
+
+diff --git a/src/vs/base/common/platform.ts b/src/vs/base/common/platform.ts
+index 11111111111..22222222222 100644
+--- a/src/vs/base/common/platform.ts
++++ b/src/vs/base/common/platform.ts
+@@ -54,6 +54,7 @@ let _isWindows = false;
+ let _isMacintosh = false;
+ let _isLinux = false;
+ let _isLinuxSnap = false;
++let _isDinoforge = false;
+ let _isNative = false;
+ let _isWeb = false;
+ let _isElectron = false;
+@@ -95,12 +96,15 @@ if (typeof nodeProcess === 'object') {
+ 	_isWindows = (nodeProcess.platform === 'win32');
+ 	_isMacintosh = (nodeProcess.platform === 'darwin');
+ 	_isLinux = (nodeProcess.platform === 'linux');
++	_isDinoforge = (nodeProcess.platform === 'dinoforge' || nodeProcess.env['DINOFORGE_OS'] === '1');
+ 	_isLinuxSnap = _isLinux && !!nodeProcess.env['SNAP'] && !!nodeProcess.env['SNAP_REVISION'];
+-	_isElectron = isElectronProcess;
++	_isElectron = isElectronProcess && !_isDinoforge;
+ 	_isCI = !!nodeProcess.env['CI'] || !!nodeProcess.env['BUILD_ARTIFACTSTAGINGDIRECTORY'];
+ 	_locale = LANGUAGE_DEFAULT;
+ 	_language = LANGUAGE_DEFAULT;
+ 	_isNative = true;
+ } else if (typeof navigator === 'object' && !isElectronRenderer) {
+ 	_userAgent = navigator.userAgent;
+ 	_isWindows = _userAgent.indexOf('Windows') >= 0;
+ 	_isMacintosh = _userAgent.indexOf('Macintosh') >= 0;
++	_isDinoforge = _userAgent.indexOf('DinoForgeOS') >= 0;
+ 	_isIOS = (_userAgent.indexOf('Macintosh') >= 0 || _userAgent.indexOf('iPad') >= 0 || _userAgent.indexOf('iPhone') >= 0) && !!navigator.maxTouchPoints && navigator.maxTouchPoints > 0;
+ 	_isLinux = _userAgent.indexOf('Linux') >= 0;
+@@ -112,6 +116,7 @@ export const enum Platform {
+ 	Web,
+ 	Mac,
+ 	Linux,
++	DinoForge,
+ 	Windows
+ }
+ export type PlatformName = 'Web' | 'Windows' | 'Mac' | 'Linux' | 'DinoForge';
+@@ -121,6 +126,7 @@ export function PlatformToString(platform: Platform): PlatformName {
+ 		case Platform.Web: return 'Web';
+ 		case Platform.Mac: return 'Mac';
+ 		case Platform.Linux: return 'Linux';
++		case Platform.DinoForge: return 'DinoForge';
+ 		case Platform.Windows: return 'Windows';
+ 	}
+ }
+@@ -130,6 +136,8 @@ if (_isMacintosh) {
+ 	_platform = Platform.Mac;
+ } else if (_isWindows) {
+ 	_platform = Platform.Windows;
++} else if (_isDinoforge) {
++	_platform = Platform.DinoForge;
+ } else if (_isLinux) {
+ 	_platform = Platform.Linux;
+ }
+@@ -140,6 +148,7 @@ export const isWindows = _isWindows;
+ export const isMacintosh = _isMacintosh;
+ export const isLinux = _isLinux;
+ export const isLinuxSnap = _isLinuxSnap;
++export const isDinoforge = _isDinoforge;
+ export const isNative = _isNative;
+ export const isElectron = _isElectron;
+ export const isWeb = _isWeb;
+@@ -162,7 +171,15 @@ export const enum OperatingSystem {
+ 	Windows = 1,
+ 	Macintosh = 2,
+-	Linux = 3
++	Linux = 3,
++	DinoForge = 4
+ }
+-export const OS = (_isMacintosh || _isIOS ? OperatingSystem.Macintosh : (_isWindows ? OperatingSystem.Windows : OperatingSystem.Linux));
++export const OS = (
++	_isDinoforge
++		? OperatingSystem.DinoForge
++		: (_isMacintosh || _isIOS
++			? OperatingSystem.Macintosh
++			: (_isWindows ? OperatingSystem.Windows : OperatingSystem.Linux))
++);
+ 
+ let _isLittleEndian = true;
+-- 
+2.47.0

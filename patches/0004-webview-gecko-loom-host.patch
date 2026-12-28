@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: DinoForgeOS Maintainers <dev@dinoforge.os>
+Date: Sun, 28 Dec 2026 00:00:00 +0000
+Subject: [PATCH 4/4] webview: replace Electron BrowserWindow preload with DfWindowHandle + Gecko/Loom host
+
+Bypasses Chromium/Electron `BrowserWindow` creation on DinoForgeOS and binds
+the VS Code workbench directly to `dinoforge-vscode-host`'s `DfWindowHandle`
+compositor surface + DinoForge Firefox's Gecko+WebRender-on-Loom WebView over
+loopback JSON-RPC IPC, preserving OSK avoidance and dirty-rect partial scanout.
+
+---
+ src/vs/platform/window/electron-main/windowImpl.ts | 34 +++++++++++++++++++++-
+ 1 file changed, 33 insertions(+), 1 deletion(-)
+
+diff --git a/src/vs/platform/window/electron-main/windowImpl.ts b/src/vs/platform/window/electron-main/windowImpl.ts
+index 77777777777..88888888888 100644
+--- a/src/vs/platform/window/electron-main/windowImpl.ts
++++ b/src/vs/platform/window/electron-main/windowImpl.ts
+@@ -7,7 +7,7 @@ import electron, { BrowserWindow, BrowserWindowConstructorOptions, Display, scre
+ import { Emitter, Event } from '../../../base/common/event.js';
+ import { Disposable } from '../../../base/common/lifecycle.js';
+-import { isLinux, isMacintosh, isWindows } from '../../../base/common/platform.js';
++import { isDinoforge, isLinux, isMacintosh, isWindows } from '../../../base/common/platform.js';
+ import { ILogService } from '../../log/common/log.js';
+ import { IWindowSettings } from '../common/window.js';
+ 
+@@ -122,6 +122,38 @@ export abstract class BaseWindow extends Disposable {
+ 	protected createBrowserWindow(options: BrowserWindowConstructorOptions): BrowserWindow {
++		if (isDinoforge) {
++			// Bind directly to DinoForgeOS DfWindowHandle + Gecko/WebRender-on-Loom WebView
++			// via dinoforge-vscode-host instead of spawning Chromium/Electron.
++			const hostBridge = (globalThis as unknown as {
++				__dinoforgeVscodeHost?: {
++					createWindow(opts: {
++						title: string;
++						width: number;
++						height: number;
++						engine: 'gecko-webrender-loom';
++						preloadChannel: 'json-rpc-loopback';
++					}): BrowserWindow;
++				};
++			}).__dinoforgeVscodeHost;
++			if (!hostBridge) {
++				throw new Error('dinoforge-vscode-host runtime bridge is not initialized');
++			}
++			this.logService.info('[dinoforge] Binding VS Code workbench to DfWindowHandle (Gecko+WebRender-on-Loom)');
++			return hostBridge.createWindow({
++				title: options.title ?? 'Visual Studio Code',
++				width: options.width ?? 1440,
++				height: options.height ?? 900,
++				engine: 'gecko-webrender-loom',
++				preloadChannel: 'json-rpc-loopback'
++			});
++		}
++
+ 		const win = new BrowserWindow(options);
+ 		return win;
+ 	}
+-- 
+2.47.0

@@ -1,0 +1,159 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Loom",
+  "scopeName": "source.loom",
+  "fileTypes": [
+    "loom"
+  ],
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#attributes-and-intrinsics"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#types"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#functions"
+    },
+    {
+      "include": "#operators"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.loom",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.loom",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.loom",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.loom",
+              "match": "\\\\."
+            }
+          ]
+        }
+      ]
+    },
+    "attributes-and-intrinsics": {
+      "patterns": [
+        {
+          "name": "storage.modifier.attribute.loom",
+          "match": "@(?:kernel|shader|compute|vertex|fragment|workgroup_size)\\b"
+        },
+        {
+          "name": "support.function.intrinsic.loom",
+          "match": "@(?:loom|df)\\.[A-Za-z_][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.loom",
+          "match": "\\b(?:if|else|for|while|loop|break|continue|return|barrier)\\b"
+        },
+        {
+          "name": "keyword.declaration.loom",
+          "match": "\\b(?:module|extern|kernel|shader|fn|struct|let|mut|const)\\b"
+        },
+        {
+          "name": "storage.modifier.memory.loom",
+          "match": "\\b(?:buffer|uniform|texture|workgroup|global|local|shared|private)\\b"
+        },
+        {
+          "name": "constant.language.boolean.loom",
+          "match": "\\b(?:true|false)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.primitive.loom",
+          "match": "\\b(?:f16|f32|f64|u8|u16|u32|u64|i8|i16|i32|i64|bool|void)\\b"
+        },
+        {
+          "name": "storage.type.vector.loom",
+          "match": "\\b(?:vec[234]|ivec[234]|uvec[234]|hvec[234]|mat[234](?:x[234])?)\\b"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.loom",
+          "match": "\\b0[xX][0-9a-fA-F_]+(?:u32|u64|i32|i64)?\\b"
+        },
+        {
+          "name": "constant.numeric.float.loom",
+          "match": "\\b[0-9][0-9_]*\\.[0-9_]+(?:[eE][+-]?[0-9_]+)?(?:f16|f32|f64)?\\b"
+        },
+        {
+          "name": "constant.numeric.integer.loom",
+          "match": "\\b[0-9][0-9_]*(?:u8|u16|u32|u64|i8|i16|i32|i64|u)?\\b"
+        }
+      ]
+    },
+    "functions": {
+      "patterns": [
+        {
+          "match": "\\b(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\()",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.loom"
+            },
+            "2": {
+              "name": "entity.name.function.loom"
+            }
+          }
+        },
+        {
+          "name": "entity.name.function.call.loom",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.arrow.loom",
+          "match": "->|=>"
+        },
+        {
+          "name": "keyword.operator.comparison.loom",
+          "match": "==|!=|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.arithmetic.loom",
+          "match": "\\+|-|\\*|/|%|&|\\||\\^|<<|>>|="
+        }
+      ]
+    }
+  }
+}

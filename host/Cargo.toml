@@ -1,0 +1,13 @@
+[package]
+name = "dinoforge-vscode-host"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Thin native DinoForgeOS Electron/addon replacement host for Visual Studio Code"
+repository = "https://github.com/Geramy/dinoforge-vscode"
+
+[workspace]
+
+[lib]
+name = "dinoforge_vscode_host"
+path = "src/lib.rs"
