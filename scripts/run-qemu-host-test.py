@@ -78,10 +78,12 @@ def is_fatal_kernel_fault_line(ln_s: str, seen_kern_fault_pids: set[str]) -> boo
     )
     is_jit_wasm_trap = (
         clean_vma
-        and va_val >= 0x100000000
         and 0x10000000 <= pc_val < 0x700000000000
-        and not any(tok in ln_s for tok in (" pg_zero=1 ", " pc_alloc=FREE!"))
-        and (" insn=0xd4" in ln_s or " vma=none" in ln_s or " fl=0x0]" in ln_s)
+        and not any(tok in ln_s for tok in (" va=0x0 ", " pc=0x0 ", " pg_zero=1 ", " pc_alloc=FREE!"))
+        and (
+            " insn=0xd4" in ln_s
+            or (va_val >= 0x100000000 and (" vma=none" in ln_s or " fl=0x0]" in ln_s))
+        )
     )
     if is_jit_wasm_trap:
         return False
