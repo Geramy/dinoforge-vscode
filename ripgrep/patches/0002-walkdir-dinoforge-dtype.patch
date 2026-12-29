@@ -1,0 +1,19 @@
+diff --git a/src/dent.rs b/src/dent.rs
+index 1111111..2222222 100644
+--- a/src/dent.rs
++++ b/src/dent.rs
+@@ -203,9 +203,14 @@ impl DirEntry {
+     ) -> Result<DirEntry> {
+         use std::os::unix::fs::DirEntryExt;
+ 
++        #[cfg(target_os = "dinoforge")]
++        let ty = fs::symlink_metadata(ent.path())
++            .map(|md| md.file_type())
++            .map_err(|err| Error::from_path(depth, ent.path(), err))?;
++        #[cfg(not(target_os = "dinoforge"))]
+         let ty = ent
+             .file_type()
+             .map_err(|err| Error::from_path(depth, ent.path(), err))?;
+         Ok(DirEntry {
+             path: ent.path(),
+             ty,

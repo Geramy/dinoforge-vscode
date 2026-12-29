@@ -1,0 +1,8 @@
+{
+  "name": "@vscode/spdlog",
+  "version": "1.0.0",
+  "description": "Native DinoForgeOS spdlog N-API logging addon for VS Code",
+  "main": "index.js",
+  "license": "MIT",
+  "gypfile": true
+}

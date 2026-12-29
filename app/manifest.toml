@@ -1,7 +1,3 @@
-# DinoForgeOS Dynamic Application Manifest for Visual Studio Code (/apps/vscode)
-# Parsed by `runtime/app-registry` (`manifest_parse.rs`) for `loom-ui` launcher & dock
-# registration and kernel capability/sandbox enforcement.
-
 [app]
 id = "org.dinoforge.vscode"
 name = "VS Code"
@@ -11,30 +7,32 @@ icon = "studio"
 accent = "#007ACCFF"
 pin_dock = true
 publisher = "org.dinoforge"
-services = ["fs", "ipc", "window", "proc", "net"]
+services = ["fs", "ipc", "window", "proc", "gpu"]
 
 [permissions]
-declared = [
-    "fs.workspace",
-    "ipc.window",
-    "process.spawn",
-    "net.loopback",
-]
+declared = ["fs.workspace", "ipc.window", "process.spawn", "net.loopback"]
+consent_required = ["net.external", "fs.workspace", "process.spawn"]
+consent_policy = "interactive"
 
 [sandbox]
-allow_paths = ["/workspace", "/sdk", "/apps/vscode", "/tmp"]
-allow_net = true
-allow_devices = ["gpu0"]
+allow_paths = ["apps/", "bin/", "lib/", "tmp/", "etc/", "home/", "run/", "workspace/"]
+allow_net = false
+allow_devices = ["gpu"]
 max_vmo_mib = 1024
 
 [webview]
 engine = "gecko-webrender-loom"
 loopback_only = true
+workbench_dir = "/apps/vscode/workbench"
 
 [toolchain]
-shell = "/bin/sh"
+clang = "/bin/clang"
 clangd = "/bin/clangd"
 clangxx = "/bin/clang++"
+cmake = "/bin/cmake"
+ninja = "/bin/ninja"
+python = "/bin/python3"
 loomc = "/bin/loomc"
+rg = "/bin/rg"
 svctl = "/bin/svctl"
 sysroot = "/sdk/sysroot"

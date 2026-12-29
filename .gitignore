@@ -1,5 +1,12 @@
 host/target/
 host/Cargo.lock
+out/
+out-workbench/
+addons/out/
+ripgrep/target/
+**/__pycache__/
+*.pyc
 extensions/dinoforge-dev/out/
 extensions/dinoforge-dev/node_modules/
 .DS_Store
+

@@ -1,0 +1,15 @@
+{
+  socket;
+  connect;
+  getsockopt;
+  setsockopt;
+  getpeername;
+  getsockname;
+  close;
+  df_vscode_token_format_hex;
+  df_vscode_validate_auth;
+  df_vscode_build_user_js;
+  df_vscode_window_host_new;
+  df_vscode_window_host_dispatch;
+  df_vscode_window_host_free;
+};

@@ -1,11 +1,13 @@
 use dinoforge_vscode_host::{
-    ByteRingBuffer, DamageRect, DfWindowHandle, DiagnosticSeverity, DinoforgeKernelBackend,
-    FORM_FACTOR_DESKTOP, FORM_FACTOR_PHONE, FORM_FACTOR_TABLET, FileFingerprint, FormFactor,
-    FsWatcher, InputRect, JsonRpcMessage, LoomTarget, LoopbackPtyBackend, LspBridge, PtyBridge,
-    PtyError, PtySpawnConfig, SYS_PIPE_CREATE, SYS_TASK_SPAWN_EX, SYS_TASK_WAIT, SpawnExDesc,
-    TIOCSWINSZ, TargetArch, WINDOW_FLAG_FOCUSED, WINDOW_FLAG_GPU_ACCELERATED,
+    AuthDecision, ByteRingBuffer, ConsentDecision, ConsentScope, DamageRect, DfWindowHandle,
+    DiagnosticSeverity, DinoforgeKernelBackend, FORM_FACTOR_DESKTOP, FORM_FACTOR_PHONE,
+    FORM_FACTOR_TABLET, FileFingerprint, FormFactor, FsWatcher, GeckoEmbedConfig, InputRect,
+    JsonRpcMessage, LoomTarget, LoopbackPtyBackend, LspBridge, PendingConsentGuard, PtyBridge,
+    PtyError, PtySpawnConfig, SYS_PIPE_CREATE, SYS_TASK_SPAWN_EX, SYS_TASK_WAIT, SessionToken,
+    SpawnExDesc, TIOCSWINSZ, TargetArch, WINDOW_FLAG_FOCUSED, WINDOW_FLAG_GPU_ACCELERATED,
     WINDOW_FLAG_OSK_VISIBLE, WINDOW_FLAG_VISIBLE, WatchEventKind, WebViewEngine, WindowHost,
-    WindowHostError, format_publish_diagnostics_notification, parse_loomc_diagnostics,
+    WindowHostError, c_api, format_publish_diagnostics_notification, parse_loomc_diagnostics,
+    validate_http_request_auth,
 };
 
 fn sample_window_handle(form_factor: u32) -> DfWindowHandle {
@@ -477,4 +479,201 @@ loomc: error: missing target manifest
     assert!(notif.contains("\"code\":\"E0104\""));
     assert!(notif.contains("\"source\":\"loomc\""));
     assert!(parse_loomc_diagnostics("").is_empty());
+}
+
+#[test]
+fn session_token_auth_rejects_unauthenticated_and_accepts_valid() {
+    assert!(SessionToken::from_entropy(&[0u8; 32]).is_none());
+
+    let mut entropy = [0u8; 32];
+    for (i, b) in entropy.iter_mut().enumerate() {
+        *b = (i as u8).wrapping_mul(17).wrapping_add(0x3a);
+    }
+    let tok = SessionToken::from_entropy(&entropy).expect("valid non-zero entropy");
+    assert_eq!(tok.as_hex().len(), 64);
+    assert!(tok.matches_constant_time(tok.as_hex()));
+
+    // Missing token -> 401 Unauthorized
+    assert_eq!(
+        validate_http_request_auth(tok.as_hex(), "/", None, None),
+        AuthDecision::Unauthorized
+    );
+    // Wrong query token or Bearer token -> 403 Forbidden
+    assert_eq!(
+        validate_http_request_auth(tok.as_hex(), "/?tkn=deadbeef", None, None),
+        AuthDecision::Forbidden
+    );
+    assert_eq!(
+        validate_http_request_auth(tok.as_hex(), "/api/rpc", Some("Bearer wrong"), None),
+        AuthDecision::Forbidden
+    );
+    // Valid ?tkn= or Bearer or X-Dinoforge-Token -> 200 Authorized
+    let target = format!("/?tkn={}", tok.as_hex());
+    assert_eq!(
+        validate_http_request_auth(tok.as_hex(), &target, None, None),
+        AuthDecision::Authorized
+    );
+    let bearer = format!("Bearer {}", tok.as_hex());
+    assert_eq!(
+        validate_http_request_auth(tok.as_hex(), "/api/exthost/ping", Some(&bearer), None),
+        AuthDecision::Authorized
+    );
+    assert_eq!(
+        validate_http_request_auth(tok.as_hex(), "/api/rpc", None, Some(tok.as_hex())),
+        AuthDecision::Authorized
+    );
+}
+
+#[test]
+fn gecko_embed_config_and_pending_consent_guard() {
+    let cfg = GeckoEmbedConfig::new("/tmp/vscode-gecko-12", 44123, "abcd1234");
+    assert_eq!(cfg.xul_lib_path, "/apps/firefox/libxul.so");
+    assert_eq!(cfg.nspr_lib_path, "/apps/firefox/libnspr4.so");
+    assert_eq!(cfg.workbench_url, "http://127.0.0.1:44123/?tkn=abcd1234");
+
+    let user_js = cfg.render_user_js();
+    assert!(user_js.contains("user_pref(\"gfx.webrender.all\", true);"));
+    assert!(user_js.contains("http://127.0.0.1:44123/?tkn=abcd1234"));
+
+    let argv = cfg.build_xre_argv();
+    assert_eq!(argv[0], "/apps/firefox/firefox");
+    assert_eq!(argv[1], "--kiosk");
+    assert_eq!(argv[2], "--no-remote");
+    assert_eq!(argv[3], "-profile");
+    assert_eq!(argv[4], "/tmp/vscode-gecko-12");
+    assert_eq!(argv[5], "http://127.0.0.1:44123/?tkn=abcd1234");
+
+    // PendingConsentGuard must never auto-approve workspace/net/toolchain requests.
+    let mut guard = PendingConsentGuard::new();
+    let d1 = guard.request_access(ConsentScope::WorkspacePath, "/workspace/demo");
+    let req_id = match d1 {
+        ConsentDecision::Pending(id) => id,
+        other => panic!("expected Pending, got {other:?}"),
+    };
+    assert_eq!(
+        guard.request_access(ConsentScope::WorkspacePath, "/workspace/demo"),
+        ConsentDecision::Pending(req_id)
+    );
+    assert_eq!(guard.pending_count(), 1);
+    assert!(guard.apply_decision(req_id, true));
+    assert_eq!(
+        guard.request_access(ConsentScope::WorkspacePath, "/workspace/demo"),
+        ConsentDecision::Approved
+    );
+
+    let net_req = match guard.request_access(ConsentScope::NetworkHost, "marketplace.visualstudio.com") {
+        ConsentDecision::Pending(id) => id,
+        other => panic!("expected Pending, got {other:?}"),
+    };
+    assert!(guard.apply_decision(net_req, false));
+    assert_eq!(
+        guard.request_access(ConsentScope::NetworkHost, "marketplace.visualstudio.com"),
+        ConsentDecision::Denied
+    );
+}
+
+#[test]
+fn c_abi_bridge_clipboard_file_hooks_and_exthost_ping() {
+    let mut entropy = [0x5au8; 32];
+    entropy[0] = 0x12;
+    let mut hex_buf = [0u8; 65];
+    let rc = unsafe { c_api::df_vscode_token_format_hex(entropy.as_ptr(), hex_buf.as_mut_ptr()) };
+    assert_eq!(rc, 0);
+    assert_eq!(hex_buf[64], 0);
+    let hex_str = core::str::from_utf8(&hex_buf[..64]).expect("utf8 hex");
+
+    let target = format!("/?tkn={hex_str}");
+    let auth_ok = unsafe {
+        c_api::df_vscode_validate_auth(
+            hex_str.as_ptr(),
+            hex_str.len(),
+            target.as_ptr(),
+            target.len(),
+            core::ptr::null(),
+            0,
+            core::ptr::null(),
+            0,
+        )
+    };
+    assert_eq!(auth_ok, 200);
+
+    let auth_missing = unsafe {
+        c_api::df_vscode_validate_auth(
+            hex_str.as_ptr(),
+            hex_str.len(),
+            b"/".as_ptr(),
+            1,
+            core::ptr::null(),
+            0,
+            core::ptr::null(),
+            0,
+        )
+    };
+    assert_eq!(auth_missing, 401);
+
+    let handle_bytes = sample_window_handle(FORM_FACTOR_DESKTOP).to_le_bytes();
+    let title = b"Visual Studio Code";
+    let ptr = unsafe {
+        c_api::df_vscode_window_host_new(
+            handle_bytes.as_ptr(),
+            title.as_ptr(),
+            title.len(),
+            39211,
+            hex_str.as_ptr(),
+            hex_str.len(),
+        )
+    };
+    assert!(!ptr.is_null());
+
+    let mut out_json = [0u8; 1024];
+    for req in [
+        r#"{"jsonrpc":"2.0","id":1,"method":"vscode:clipboard.writeText","params":{"text":"loomc --target=rdna"}}"#,
+        r#"{"jsonrpc":"2.0","id":2,"method":"vscode:clipboard.readText","params":{}}"#,
+        r#"{"jsonrpc":"2.0","id":3,"method":"vscode:file.requestOpen","params":{"path":"/workspace/main.loom"}}"#,
+        r#"{"jsonrpc":"2.0","id":4,"method":"vscode:exthost.ping","params":{}}"#,
+    ] {
+        let n = unsafe {
+            c_api::df_vscode_window_host_dispatch(
+                ptr,
+                req.as_ptr(),
+                req.len(),
+                out_json.as_mut_ptr(),
+                out_json.len(),
+            )
+        };
+        assert!(n > 0);
+    }
+    let last_resp = core::str::from_utf8(&out_json[..out_json.iter().position(|&b| b == 0).unwrap()]).unwrap();
+    assert!(last_resp.contains("\"pong\":true"));
+    unsafe { c_api::df_vscode_window_host_free(ptr) };
+
+    // Verify PendingConsentGuard C ABI enforces non-auto-approved consent flow.
+    let guard = c_api::df_vscode_consent_guard_new();
+    assert!(!guard.is_null());
+    let mut req_id = 0u32;
+    let host_target = b"example.com:443";
+    let d1 = unsafe {
+        c_api::df_vscode_consent_request(guard, 1, host_target.as_ptr(), host_target.len(), &mut req_id)
+    };
+    assert_eq!(d1, 0);
+    assert!(req_id >= 1);
+    // Decision = deny (-1) stays denied, never auto-approved.
+    assert_eq!(unsafe { c_api::df_vscode_consent_decide(guard, req_id, 0) }, 0);
+    let d2 = unsafe {
+        c_api::df_vscode_consent_request(guard, 1, host_target.as_ptr(), host_target.len(), &mut req_id)
+    };
+    assert_eq!(d2, -1);
+    // Second target explicitly approved -> returns 1.
+    let ws_target = b"/workspace/app";
+    let mut req_id2 = 0u32;
+    assert_eq!(
+        unsafe { c_api::df_vscode_consent_request(guard, 0, ws_target.as_ptr(), ws_target.len(), &mut req_id2) },
+        0
+    );
+    assert_eq!(unsafe { c_api::df_vscode_consent_decide(guard, req_id2, 1) }, 0);
+    assert_eq!(
+        unsafe { c_api::df_vscode_consent_request(guard, 0, ws_target.as_ptr(), ws_target.len(), &mut req_id2) },
+        1
+    );
+    unsafe { c_api::df_vscode_consent_guard_free(guard) };
 }

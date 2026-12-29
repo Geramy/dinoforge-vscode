@@ -1,13 +1,13 @@
 {
   "name": "dinoforge-dev",
   "displayName": "DinoForgeOS Developer Toolchain",
-  "description": "Native DinoForgeOS language support, Loom GPU/shader compiler integration, clangd C/C++23 sysroot wiring, and svctl service inspection for Visual Studio Code.",
+  "description": "Native DinoForgeOS language support, Loom GPU/shader compiler integration, clangd C/C++23 sysroot wiring, CMake/Ninja tasks, dinoforge-pty terminal profile, and svctl service inspection for Visual Studio Code.",
   "version": "0.1.0",
   "publisher": "dinoforge",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Geramy/dinoforge-vscode"
+    "url": "https://dinoforge.os/ports/vscode"
   },
   "engines": {
     "vscode": "^1.90.0"
@@ -17,13 +17,29 @@
     "Linters",
     "Other"
   ],
+  "extensionKind": [
+    "workspace"
+  ],
   "activationEvents": [
+    "onStartupFinished",
     "onLanguage:loom",
+    "onLanguage:toml",
     "onCommand:dinoforge.compileLoom",
     "onCommand:dinoforge.buildApp",
     "onCommand:dinoforge.configureClangd",
+    "onCommand:dinoforge.configureCMake",
+    "onCommand:dinoforge.openToolchainTerminal",
     "onCommand:dinoforge.inspectServices",
-    "workspaceContains:**/*.loom"
+    "onCommand:dinoforge.dinopkg.newApp",
+    "onCommand:dinoforge.dinopkg.check",
+    "onCommand:dinoforge.dinopkg.pack",
+    "onCommand:dinoforge.dinopkg.submit",
+    "onCommand:dinoforge.dinopkg.status",
+    "onTerminalProfile:dinoforge.toolchainTerminal",
+    "workspaceContains:**/*.loom",
+    "workspaceContains:**/Package.toml",
+    "workspaceContains:**/CMakeLists.txt",
+    "workspaceContains:**/*.cpp"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -55,7 +71,7 @@
       },
       {
         "command": "dinoforge.buildApp",
-        "title": "Build Native App (clang++ / cargo)",
+        "title": "Build Native App (CMake / Ninja / clang++ / cargo)",
         "category": "DinoForge"
       },
       {
@@ -64,11 +80,61 @@
         "category": "DinoForge"
       },
       {
+        "command": "dinoforge.configureCMake",
+        "title": "Configure CMake + Ninja Project",
+        "category": "DinoForge"
+      },
+      {
+        "command": "dinoforge.openToolchainTerminal",
+        "title": "Open Toolchain Terminal (dinoforge-pty)",
+        "category": "DinoForge"
+      },
+      {
         "command": "dinoforge.inspectServices",
         "title": "Inspect System Services (svctl)",
         "category": "DinoForge"
+      },
+      {
+        "command": "dinoforge.dinopkg.newApp",
+        "title": "New App (DinoPkg Template)",
+        "category": "DinoForge"
+      },
+      {
+        "command": "dinoforge.dinopkg.check",
+        "title": "Pre-Flight Audit (dinopkg check)",
+        "category": "DinoForge"
+      },
+      {
+        "command": "dinoforge.dinopkg.pack",
+        "title": "Build .dpk Package (dinopkg pack)",
+        "category": "DinoForge"
+      },
+      {
+        "command": "dinoforge.dinopkg.submit",
+        "title": "Sign & Submit to DinoPkg Hub",
+        "category": "DinoForge"
+      },
+      {
+        "command": "dinoforge.dinopkg.status",
+        "title": "Inspect Submission Status",
+        "category": "DinoForge"
       }
     ],
+    "jsonValidation": [
+      {
+        "fileMatch": "Package.toml",
+        "url": "./schemas/package.schema.json"
+      }
+    ],
+    "terminal": {
+      "profiles": [
+        {
+          "id": "dinoforge.toolchainTerminal",
+          "title": "DinoForgeOS Toolchain Shell",
+          "icon": "terminal"
+        }
+      ]
+    },
     "taskDefinitions": [
       {
         "type": "loomc",
@@ -94,6 +160,50 @@
           "output": {
             "type": "string",
             "description": "Optional output Loom code object (.lco) path."
+          }
+        }
+      },
+      {
+        "type": "dinoforge-cmake",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": [
+              "configure",
+              "build",
+              "clean"
+            ],
+            "default": "configure",
+            "description": "CMake phase to run via /bin/cmake + /bin/ninja."
+          },
+          "buildDir": {
+            "type": "string",
+            "default": "build",
+            "description": "Build directory relative to workspace root."
+          },
+          "target": {
+            "type": "string",
+            "description": "Optional CMake/Ninja build target."
+          }
+        }
+      },
+      {
+        "type": "dinoforge-ninja",
+        "required": [
+          "buildDir"
+        ],
+        "properties": {
+          "buildDir": {
+            "type": "string",
+            "default": "build",
+            "description": "Ninja build directory containing build.ninja."
+          },
+          "target": {
+            "type": "string",
+            "description": "Optional Ninja build target."
           }
         }
       },
@@ -147,6 +257,25 @@
             "description": "Optional Cargo profile or DinoForgeOS machine profile."
           }
         }
+      },
+      {
+        "type": "dinopkg",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": [
+              "check",
+              "pack",
+              "submit",
+              "status"
+            ],
+            "default": "check",
+            "description": "DinoPkg developer subcommand to execute."
+          }
+        }
       }
     ],
     "problemMatchers": [
@@ -184,6 +313,27 @@
         }
       },
       {
+        "name": "dinoforge-cmake",
+        "owner": "cmake",
+        "fileLocation": [
+          "relative",
+          "${workspaceFolder}"
+        ],
+        "pattern": [
+          {
+            "regexp": "^CMake\\s+(Error|Warning)\\s+at\\s+([^:]+):(\\d+)(?:\\s+\\([^)]*\\))?:\\s*(.*)$",
+            "severity": 1,
+            "file": 2,
+            "line": 3,
+            "message": 4
+          },
+          {
+            "regexp": "^\\s*(.+)$",
+            "message": 1
+          }
+        ]
+      },
+      {
         "name": "dinoforge-cargo",
         "owner": "rustc",
         "fileLocation": [
@@ -204,6 +354,22 @@
             "column": 3
           }
         ]
+      },
+      {
+        "name": "dinopkg",
+        "owner": "dinopkg",
+        "fileLocation": [
+          "relative",
+          "${workspaceFolder}"
+        ],
+        "pattern": {
+          "regexp": "^\\[Gate\\s+\\d+\\]\\s+(error|warning|info)\\s+([^:\\s]+):(\\d+)\\s+\\[([^\\]]+)\\]\\s+(.*)$",
+          "severity": 1,
+          "file": 2,
+          "line": 3,
+          "code": 4,
+          "message": 5
+        }
       }
     ],
     "configurationDefaults": {
@@ -220,9 +386,12 @@
         "--sysroot=/sdk/sysroot",
         "-isystem",
         "/sdk/sysroot/include",
+        "-isystem",
+        "/sdk/sysroot/include/c++/v1",
         "-I/sdk/libdino/include",
         "-D__dinoforge__=1"
-      ]
+      ],
+      "terminal.integrated.defaultProfile.linux": "DinoForgeOS Toolchain Shell"
     },
     "configuration": {
       "title": "DinoForgeOS Developer Toolchain",
@@ -248,6 +417,11 @@
           "default": "/bin/clang++",
           "description": "Path to the native DinoForgeOS C++23 compiler."
         },
+        "dinoforge.clangd.path": {
+          "type": "string",
+          "default": "/bin/clangd",
+          "description": "Path to the native DinoForgeOS clangd LSP server."
+        },
         "dinoforge.clang.targetTriple": {
           "type": "string",
           "enum": [
@@ -258,6 +432,21 @@
           "default": "aarch64-unknown-dinoforge",
           "description": "Target triple passed to clang++ and clangd compile_commands.json."
         },
+        "dinoforge.cmake.path": {
+          "type": "string",
+          "default": "/bin/cmake",
+          "description": "Path to the native DinoForgeOS CMake binary."
+        },
+        "dinoforge.ninja.path": {
+          "type": "string",
+          "default": "/bin/ninja",
+          "description": "Path to the native DinoForgeOS Ninja build tool."
+        },
+        "dinoforge.shell.path": {
+          "type": "string",
+          "default": "/bin/sh",
+          "description": "Default interactive shell for the DinoForgeOS integrated terminal (dinoforge-pty)."
+        },
         "dinoforge.sysroot": {
           "type": "string",
           "default": "/sdk/sysroot",
@@ -267,6 +456,36 @@
           "type": "string",
           "default": "/bin/svctl",
           "description": "Path to the DinoForgeOS service manager CLI."
+        },
+        "dinoforge.autoBuildOnOpen": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically run CMake Configure + Ninja Build in the integrated terminal when opening a workspace with CMakeLists.txt."
+        },
+        "dinoforge.dinopkg.path": {
+          "type": "string",
+          "default": "/bin/dinopkg",
+          "description": "Path to the DinoPkg developer CLI binary."
+        },
+        "dinoforge.dinopkg.hubUrl": {
+          "type": "string",
+          "default": "https://hub.dinoforge.org",
+          "description": "Default DinoPkg Hub URL for certificate issuance, CRL checks, and submissions."
+        },
+        "dinoforge.dinopkg.publisherId": {
+          "type": "string",
+          "default": "org.dinoforge.dev",
+          "description": "Default reverse-DNS publisher identifier for new apps and packages."
+        },
+        "dinoforge.dinopkg.certPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path to the publisher X.509 certificate (.pem/.crt) or publisher.cert."
+        },
+        "dinoforge.dinopkg.keyPath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path to the publisher signing key (ECDSA PEM or Ed25519 key)."
         }
       }
     }

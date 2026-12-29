@@ -2,18 +2,26 @@
 //!
 //! Replaces Electron's `BrowserWindow`/`ipcMain`, `node-pty`, and `@parcel/watcher` while
 //! keeping upstream `microsoft/vscode` (workbench, Monaco editor, Extension Host, LSP client)
-//! intact and reusing DinoForgeOS's Gecko+WebRender-on-Loom engine over `DfWindowHandle`.
+//! intact and reusing DinoForgeOS's compiled Gecko+WebRender-on-Loom engine (`libxul.so`).
 
 #![no_std]
 
 extern crate alloc;
 
+pub mod c_api;
 pub mod fs_watcher;
+pub mod ipc_auth;
 pub mod lsp_bridge;
 pub mod pty_bridge;
 pub mod window_host;
 
 pub use fs_watcher::{FileFingerprint, FsWatcher, IgnoreFilter, WatchEvent, WatchEventKind};
+pub use ipc_auth::{
+    AuthDecision, ConsentDecision, ConsentScope, GeckoEmbedConfig, PERM_KIND_DEVICE, PERM_KIND_NET,
+    PERM_KIND_PATH, PendingConsentGuard, SYS_GETRANDOM, SYS_PERM_CHECK, SYS_PERM_REQUEST,
+    SessionToken, constant_time_eq, encode_hex_32, extract_bearer_token, extract_tkn_query_param,
+    validate_http_request_auth,
+};
 pub use lsp_bridge::{
     ClangdConfig, Diagnostic, DiagnosticSeverity, LoomTarget, LspBridge, TargetArch,
     format_publish_diagnostics_notification, parse_loomc_diagnostics,

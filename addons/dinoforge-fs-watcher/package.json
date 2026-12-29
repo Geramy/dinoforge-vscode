@@ -1,0 +1,8 @@
+{
+  "name": "dinoforge-fs-watcher",
+  "version": "1.0.0",
+  "description": "Native DinoFS file-system watcher replacing @parcel/watcher on DinoForgeOS",
+  "main": "index.js",
+  "license": "MIT",
+  "gypfile": true
+}

@@ -1,0 +1,13 @@
+[package]
+name = "dinoforge_vscode_host_ffi"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "dinoforge_vscode_host_ffi"
+crate-type = ["staticlib"]
+
+[dependencies]
+dinoforge-vscode-host = { path = "../.." }
+
+[workspace]

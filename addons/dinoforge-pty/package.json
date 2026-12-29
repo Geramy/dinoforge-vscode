@@ -1,0 +1,8 @@
+{
+  "name": "dinoforge-pty",
+  "version": "1.0.0",
+  "description": "Native DinoForgeOS PTY addon (posix_spawn + DF_SYS_TASK_SPAWN_EX + PipeCreate + libuv epoll)",
+  "main": "index.js",
+  "license": "MIT",
+  "gypfile": true
+}

@@ -8,22 +8,23 @@ and Linux in `src/vs/base/common/platform.ts` using `process.platform === 'dinof
 (and `DINOFORGE_OS=1` / Gecko-on-Loom user-agent fallback).
 
 ---
- src/vs/base/common/platform.ts | 19 ++++++++++++++++++-
- 1 file changed, 18 insertions(+), 1 deletion(-)
+ src/vs/base/common/platform.ts                  | 23 +++++++++++++++++++----
+ src/vs/platform/environment/node/userDataPath.ts |  1 +
+ 2 files changed, 20 insertions(+), 4 deletions(-)
 
 diff --git a/src/vs/base/common/platform.ts b/src/vs/base/common/platform.ts
-index 11111111111..22222222222 100644
+index 11f3b1a3..10a0e790 100644
 --- a/src/vs/base/common/platform.ts
 +++ b/src/vs/base/common/platform.ts
-@@ -54,6 +54,7 @@ let _isWindows = false;
+@@ -11,6 +11,7 @@ let _isWindows = false;
  let _isMacintosh = false;
  let _isLinux = false;
  let _isLinuxSnap = false;
 +let _isDinoforge = false;
+ let _isChromeOS = false;
  let _isNative = false;
  let _isWeb = false;
- let _isElectron = false;
-@@ -95,12 +96,15 @@ if (typeof nodeProcess === 'object') {
+@@ -77,8 +78,9 @@ if (typeof nodeProcess === 'object') {
  	_isWindows = (nodeProcess.platform === 'win32');
  	_isMacintosh = (nodeProcess.platform === 'darwin');
  	_isLinux = (nodeProcess.platform === 'linux');
@@ -31,26 +32,29 @@ index 11111111111..22222222222 100644
  	_isLinuxSnap = _isLinux && !!nodeProcess.env['SNAP'] && !!nodeProcess.env['SNAP_REVISION'];
 -	_isElectron = isElectronProcess;
 +	_isElectron = isElectronProcess && !_isDinoforge;
- 	_isCI = !!nodeProcess.env['CI'] || !!nodeProcess.env['BUILD_ARTIFACTSTAGINGDIRECTORY'];
+ 	_isCI = !!nodeProcess.env['CI'] || !!nodeProcess.env['BUILD_ARTIFACTSTAGINGDIRECTORY'] || !!nodeProcess.env['GITHUB_WORKSPACE'];
  	_locale = LANGUAGE_DEFAULT;
  	_language = LANGUAGE_DEFAULT;
- 	_isNative = true;
- } else if (typeof navigator === 'object' && !isElectronRenderer) {
+@@ -102,6 +104,7 @@ else if (typeof navigator === 'object' && !isElectronRenderer) {
  	_userAgent = navigator.userAgent;
  	_isWindows = _userAgent.indexOf('Windows') >= 0;
  	_isMacintosh = _userAgent.indexOf('Macintosh') >= 0;
 +	_isDinoforge = _userAgent.indexOf('DinoForgeOS') >= 0;
  	_isIOS = (_userAgent.indexOf('Macintosh') >= 0 || _userAgent.indexOf('iPad') >= 0 || _userAgent.indexOf('iPhone') >= 0) && !!navigator.maxTouchPoints && navigator.maxTouchPoints > 0;
  	_isLinux = _userAgent.indexOf('Linux') >= 0;
-@@ -112,6 +116,7 @@ export const enum Platform {
+ 	_isChromeOS = _userAgent.indexOf('CrOS') >= 0;
+@@ -122,15 +125,17 @@ export const enum Platform {
  	Web,
  	Mac,
  	Linux,
 +	DinoForge,
  	Windows
  }
- export type PlatformName = 'Web' | 'Windows' | 'Mac' | 'Linux' | 'DinoForge';
-@@ -121,6 +126,7 @@ export function PlatformToString(platform: Platform): PlatformName {
+-export type PlatformName = 'Web' | 'Windows' | 'Mac' | 'Linux';
++export type PlatformName = 'Web' | 'Windows' | 'Mac' | 'Linux' | 'DinoForge';
+ 
+ export function PlatformToString(platform: Platform): PlatformName {
+ 	switch (platform) {
  		case Platform.Web: return 'Web';
  		case Platform.Mac: return 'Mac';
  		case Platform.Linux: return 'Linux';
@@ -58,7 +62,7 @@ index 11111111111..22222222222 100644
  		case Platform.Windows: return 'Windows';
  	}
  }
-@@ -130,6 +136,8 @@ if (_isMacintosh) {
+@@ -140,6 +145,8 @@ if (_isMacintosh) {
  	_platform = Platform.Mac;
  } else if (_isWindows) {
  	_platform = Platform.Windows;
@@ -67,15 +71,16 @@ index 11111111111..22222222222 100644
  } else if (_isLinux) {
  	_platform = Platform.Linux;
  }
-@@ -140,6 +148,7 @@ export const isWindows = _isWindows;
+@@ -148,6 +155,7 @@ export const isWindows = _isWindows;
  export const isMacintosh = _isMacintosh;
  export const isLinux = _isLinux;
  export const isLinuxSnap = _isLinuxSnap;
 +export const isDinoforge = _isDinoforge;
+ export const isChromeOS = _isChromeOS;
  export const isNative = _isNative;
  export const isElectron = _isElectron;
- export const isWeb = _isWeb;
-@@ -162,7 +171,15 @@ export const enum OperatingSystem {
+@@ -261,9 +269,16 @@ export const setTimeout0 = (() => {
+ export const enum OperatingSystem {
  	Windows = 1,
  	Macintosh = 2,
 -	Linux = 3
@@ -92,5 +97,18 @@ index 11111111111..22222222222 100644
 +);
  
  let _isLittleEndian = true;
+ let _isLittleEndianComputed = false;
+diff --git a/src/vs/platform/environment/node/userDataPath.ts b/src/vs/platform/environment/node/userDataPath.ts
+index 9f076554..31731b7e 100644
+--- a/src/vs/platform/environment/node/userDataPath.ts
++++ b/src/vs/platform/environment/node/userDataPath.ts
+@@ -95,6 +95,7 @@ function doGetUserDataPath(cliArgs: NativeParsedArgs, productName: string): stri
+ 		case 'darwin':
+ 			appDataPath = join(homedir(), 'Library', 'Application Support');
+ 			break;
++		case 'dinoforge':
+ 		case 'linux':
+ 			appDataPath = process.env['XDG_CONFIG_HOME'] || join(homedir(), '.config');
+ 			break;
 -- 
 2.47.0

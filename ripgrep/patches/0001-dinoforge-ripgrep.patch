@@ -1,0 +1,48 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 1111111..2222222 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -59,7 +59,7 @@ serde_json = "1.0.23"
+ termcolor = "1.1.0"
+ textwrap = { version = "0.16.0", default-features = false }
+ 
+-[target.'cfg(all(target_env = "musl", target_pointer_width = "64"))'.dependencies.jemallocator]
++[target.'cfg(all(target_env = "musl", target_pointer_width = "64", not(target_os = "dinoforge")))'.dependencies.jemallocator]
+ version = "0.5.0"
+ 
+ [dev-dependencies]
+diff --git a/crates/core/main.rs b/crates/core/main.rs
+index 3333333..4444444 100644
+--- a/crates/core/main.rs
++++ b/crates/core/main.rs
+@@ -35,7 +35,7 @@ mod search;
+ //
+ // Moreover, we only do this on 64-bit systems since jemalloc doesn't support
+ // i686.
+-#[cfg(all(target_env = "musl", target_pointer_width = "64"))]
++#[cfg(all(target_env = "musl", target_pointer_width = "64", not(target_os = "dinoforge")))]
+ #[global_allocator]
+ static ALLOC: jemallocator::Jemalloc = jemallocator::Jemalloc;
+ 
+diff --git a/crates/ignore/src/walk.rs b/crates/ignore/src/walk.rs
+index 5555555..6666666 100644
+--- a/crates/ignore/src/walk.rs
++++ b/crates/ignore/src/walk.rs
+@@ -323,9 +323,17 @@ impl DirEntryRaw {
+         depth: usize,
+         ent: &fs::DirEntry,
+     ) -> Result<DirEntryRaw, Error> {
++        #[cfg(target_os = "dinoforge")]
++        let ty = fs::symlink_metadata(ent.path())
++            .map(|md| md.file_type())
++            .map_err(|err| {
++                let err = Error::Io(io::Error::from(err)).with_path(ent.path());
++                Error::WithDepth { depth, err: Box::new(err) }
++            })?;
++        #[cfg(not(target_os = "dinoforge"))]
+         let ty = ent.file_type().map_err(|err| {
+             let err = Error::Io(io::Error::from(err)).with_path(ent.path());
+             Error::WithDepth { depth, err: Box::new(err) }
+         })?;
+         DirEntryRaw::from_entry_os(depth, ent, ty)
+     }

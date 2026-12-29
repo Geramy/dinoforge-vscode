@@ -166,6 +166,11 @@ impl WebViewBinding {
             ready: false,
         }
     }
+
+    /// Returns the authenticated loopback launch URL carrying the per-session cryptographic token.
+    pub fn authenticated_url(&self) -> String {
+        format!("http://127.0.0.1:{}/?tkn={}", self.loopback_port, self.ipc_token)
+    }
 }
 
 /// Accumulated dirty tile rectangle for zero-copy partial scanout (`GFX_OP_COMPOSITE_FLUSH`).
@@ -362,6 +367,7 @@ pub struct WindowHost {
     damage: Option<DamageRect>,
     frames_presented: u64,
     outbound_events: Vec<JsonRpcMessage>,
+    clipboard_text: String,
     closed: bool,
 }
 
@@ -387,6 +393,7 @@ impl WindowHost {
             }),
             frames_presented: 0,
             outbound_events: Vec::new(),
+            clipboard_text: String::new(),
             closed: false,
         })
     }
@@ -652,6 +659,35 @@ impl WindowHost {
                 Ok(JsonRpcMessage::response_ok(
                     req.id,
                     "{\"engine\":\"gecko-webrender-loom\",\"ready\":true}".to_string(),
+                ))
+            }
+            "vscode:clipboard.writeText" => {
+                let text = extract_json_string(&req.params, "text").unwrap_or_default();
+                self.clipboard_text = text.clone();
+                self.push_notification(
+                    "vscode:host.clipboardChanged",
+                    format!("{{\"bytes\":{}}}", text.len()),
+                );
+                Ok(JsonRpcMessage::response_ok(req.id, "{\"ok\":true}".to_string()))
+            }
+            "vscode:clipboard.readText" => {
+                Ok(JsonRpcMessage::response_ok(
+                    req.id,
+                    format!("{{\"text\":\"{}\"}}", escape_json(&self.clipboard_text)),
+                ))
+            }
+            "vscode:file.requestOpen" | "vscode:file.requestSave" => {
+                let path = extract_json_string(&req.params, "path").unwrap_or_default();
+                self.push_notification(
+                    "vscode:host.fileHook",
+                    format!("{{\"op\":\"{}\",\"path\":\"{}\"}}", escape_json(method), escape_json(&path)),
+                );
+                Ok(JsonRpcMessage::response_ok(req.id, "{\"ok\":true}".to_string()))
+            }
+            "vscode:exthost.ping" => {
+                Ok(JsonRpcMessage::response_ok(
+                    req.id,
+                    "{\"pong\":true,\"engine\":\"gecko-webrender-loom\"}".to_string(),
                 ))
             }
             other => Ok(JsonRpcMessage::response_err(

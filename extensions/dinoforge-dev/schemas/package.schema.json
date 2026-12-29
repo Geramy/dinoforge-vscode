@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dinoforge.os/schemas/dinopkg/package.schema.json",
+  "title": "DinoForgeOS Package.toml Manifest",
+  "description": "Strictly declarative DinoPkg manifest schema aligned with dinopkg-core::PackageManifest (install/uninstall scripts are forbidden).",
+  "type": "object",
+  "required": [
+    "name",
+    "version",
+    "arch",
+    "abi_version",
+    "license",
+    "description",
+    "publisher_id"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$",
+      "description": "Package identifier (1..=128 ASCII alphanumeric, '-', '_', '.' characters)."
+    },
+    "version": {
+      "type": "string",
+      "description": "Semantic version (SemVer, e.g. 0.1.0)."
+    },
+    "arch": {
+      "type": "string",
+      "enum": ["aarch64", "x86_64", "any"],
+      "description": "Target CPU architecture for the .dpk archive."
+    },
+    "abi_version": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1,
+      "description": "DinoForgeOS syscall/runtime ABI version (>= 1)."
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1,
+      "description": "SPDX license identifier or expression."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Human-readable package summary."
+    },
+    "publisher_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$",
+      "description": "Reverse-DNS publisher identifier (e.g. org.dinoforge.dev)."
+    },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": { "type": "string" },
+      "description": "Map of dependency package names to SemVer version requirements."
+    },
+    "provides": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Virtual capabilities or package names provided."
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "net": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allow": { "type": "boolean", "default": false },
+            "outbound_ports": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 65535 } },
+            "listen_ports": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 65535 } },
+            "allow_hosts": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "fs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "read_paths": { "type": "array", "items": { "type": "string" } },
+            "write_paths": { "type": "array", "items": { "type": "string" } },
+            "max_vmo_mib": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "device": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allow_devices": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "ipc": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "requested_services": { "type": "array", "items": { "type": "string" } },
+            "exposed_services": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "loom_shaders": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "source", "stage", "entry"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "source": { "type": "string", "pattern": "\\.loom$" },
+          "stage": { "type": "string", "enum": ["compute", "vertex", "fragment", "compositor", "npu"] },
+          "entry": { "type": "string" }
+        }
+      }
+    },
+    "entrypoints": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "exec"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "exec": { "type": "string" },
+          "args": { "type": "array", "items": { "type": "string" } },
+          "category": { "type": "string" },
+          "icon": { "type": "string" },
+          "pin_dock": { "type": "boolean", "default": false }
+        }
+      }
+    },
+    "service_units": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "exec"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "service_id": { "type": "string" },
+          "exec": { "type": "string" },
+          "args": { "type": "array", "items": { "type": "string" } },
+          "after": { "type": "array", "items": { "type": "string" } },
+          "enabled": { "type": "boolean", "default": true },
+          "power_class": { "type": "string", "enum": ["critical", "interactive", "background", "opportunistic"] },
+          "restart_policy": { "type": "string", "enum": ["always", "on_failure", "never"] },
+          "visibility": { "type": "string", "enum": ["system_only", "user_isolated", "same_publisher", "cross_user_prompt"] },
+          "required_caps": { "type": "integer", "minimum": 0 },
+          "cpu_quota_pct": { "type": "integer", "minimum": 1, "maximum": 100 },
+          "wake_interval_ms": { "type": "integer", "minimum": 0 }
+        }
+      }
+    }
+  }
+}

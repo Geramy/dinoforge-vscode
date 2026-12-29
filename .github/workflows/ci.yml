@@ -57,7 +57,9 @@ jobs:
 
       - name: Validate shell script & patch hygiene
         run: |
-          bash -n scripts/apply-to-vscode.sh
+          for s in scripts/*.sh; do
+            bash -n "$s"
+          done
           test -x scripts/apply-to-vscode.sh
           for p in patches/*.patch; do
             grep -q "^diff --git " "$p"
